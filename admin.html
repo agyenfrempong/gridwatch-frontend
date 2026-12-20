@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Admin Dashboard | GridWatch GH</title>
+  <meta name="description" content="GridWatch GH - log power outages, share backup power tips and plan around dumsor.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main class="container">
+    <h1>Admin dashboard</h1>
+    <p class="muted">Moderate reports, publish official advisories, manage safety guides and see platform metrics.</p>
+
+    <div class="tabs" id="tabs">
+      <button class="btn btn-sm active" data-tab="overview">📊 Overview</button>
+      <button class="btn btn-sm btn-ghost" data-tab="reports">🗂 Reports</button>
+      <button class="btn btn-sm btn-ghost" data-tab="advisories">📢 Advisories</button>
+      <button class="btn btn-sm btn-ghost" data-tab="tips">📘 Safety tips</button>
+      <button class="btn btn-sm btn-ghost" data-tab="users">👥 Users</button>
+    </div>
+
+    <section data-panel="overview"><p class="loading">Loading metrics...</p></section>
+
+    <section data-panel="reports" hidden>
+      <div class="card filters" style="margin-bottom:16px">
+        <div><label for="mArea">Area</label><input id="mArea" placeholder="Any area"></div>
+        <div><label for="mStatus">Status</label>
+          <select id="mStatus"><option value="">All</option><option>Outage</option><option>Low Voltage</option><option>Power On</option></select>
+        </div>
+        <div><label for="mVerified">Verification</label>
+          <select id="mVerified"><option value="">All</option><option value="no">Unverified only</option><option value="yes">Verified only</option></select>
+        </div>
+      </div>
+      <div class="card table-wrap"><table>
+        <thead><tr><th>Area</th><th>Status</th><th>Notes</th><th>By</th><th>When</th><th>👍</th><th>Actions</th></tr></thead>
+        <tbody id="reportRows"></tbody>
+      </table></div>
+    </section>
+
+    <section data-panel="advisories" hidden>
+      <div class="section-head"><h2>Official safety advisories</h2><button class="btn btn-primary btn-sm" id="newAdvisory">+ Publish advisory</button></div>
+      <div id="advisoryList"></div>
+    </section>
+
+    <section data-panel="tips" hidden>
+      <div class="section-head"><h2>Safety &amp; energy-saving guides</h2><button class="btn btn-primary btn-sm" id="newTip">+ Add guide</button></div>
+      <div class="card table-wrap"><table>
+        <thead><tr><th>Title</th><th>Category</th><th>Bookmarks</th><th>Actions</th></tr></thead>
+        <tbody id="tipRows"></tbody>
+      </table></div>
+    </section>
+
+    <section data-panel="users" hidden>
+      <div class="card table-wrap"><table>
+        <thead><tr><th>Name</th><th>Email</th><th>Area</th><th>Backup</th><th>Reports</th><th>Role</th><th>Joined</th></tr></thead>
+        <tbody id="userRows"></tbody>
+      </table></div>
+    </section>
+
+    <!-- Shared modal used for advisory and tip forms -->
+    <div class="modal-bg" id="formModal"><form class="card modal" id="modalForm"></form></div>
+  </main>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/layout.js"></script>
+  <script src="js/components.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let reports = [];
+    let tips = [];
+    let advisories = [];
+
+    // ---------- Tabs ----------
+    const loaders = { overview: loadMetrics, reports: loadReports, advisories: loadAdvisories, tips: loadTips, users: loadUsers };
+    $('tabs').onclick = (e) => {
+      const btn = e.target.closest('button[data-tab]');
+      if (!btn) return;
+      document.querySelectorAll('#tabs button').forEach((b) => b.className = 'btn btn-sm ' + (b === btn ? 'active' : 'btn-ghost'));
+      document.querySelectorAll('[data-panel]').forEach((p) => p.hidden = p.dataset.panel !== btn.dataset.tab);
+      loaders[btn.dataset.tab]();
+    };
+
+    // ---------- Overview / metrics ----------
+    async function loadMetrics() {
+      const panel = document.querySelector('[data-panel="overview"]');
+      try {
+        const m = await api('/admin/metrics');
+        const statusCount = (s) => m.reports_by_status.find((r) => r.status === s)?.count || 0;
+        const max = Math.max(1, ...m.reports_by_status.map((r) => r.count));
+        const bar = (label, n, color) => `<div class="bar-row"><span>${label}</span><div class="bar"><span style="width:${(n / max) * 100}%;background:${color}"></span></div><strong>${n}</strong></div>`;
+        panel.innerHTML = `
+          <div class="grid grid-4">
+            <div class="card stat"><div class="num">${m.total_reports}</div><div class="label">Total reports</div></div>
+            <div class="card stat"><div class="num" style="color:var(--out)">${m.active_outage_areas}</div><div class="label">Active outage areas (24h)</div></div>
+            <div class="card stat"><div class="num">${m.registered_users}</div><div class="label">Registered users</div></div>
+            <div class="card stat"><div class="num">${m.reports_24h}</div><div class="label">Reports in last 24h</div></div>
+            <div class="card stat"><div class="num">${m.verified_reports}</div><div class="label">Verified reports</div></div>
+            <div class="card stat"><div class="num">${m.total_confirmations}</div><div class="label">Community confirmations</div></div>
+            <div class="card stat"><div class="num">${m.total_advisories}</div><div class="label">Advisories published</div></div>
+            <div class="card stat"><div class="num">${m.total_tips}</div><div class="label">Safety guides</div></div>
+          </div>
+          <div class="grid grid-2 section">
+            <div class="card">
+              <h2>Reports by status</h2>
+              ${bar('Outage', statusCount('Outage'), 'var(--out)')}
+              ${bar('Low Voltage', statusCount('Low Voltage'), 'var(--low)')}
+              ${bar('Power On', statusCount('Power On'), 'var(--on)')}
+              <h3 style="margin-top:18px">Most reported areas</h3>
+              ${m.top_areas.map((a) => `<div class="bar-row"><span>${esc(a.area)}</span><div class="bar"><span style="width:${(a.count / m.top_areas[0].count) * 100}%;background:var(--accent)"></span></div><strong>${a.count}</strong></div>`).join('') || '<p class="muted">No reports yet.</p>'}
+            </div>
+            <div class="card">
+              <h2>Active outage areas right now</h2>
+              <p class="muted small">Areas whose latest report in the last 24 hours is Outage or Low Voltage.</p>
+              ${m.active_outage_list.length ? m.active_outage_list.map((a) => `
+                <div class="report-top" style="padding:8px 0;border-bottom:1px solid var(--line)">
+                  <a href="area.html?area=${encodeURIComponent(a.area)}">📍 ${esc(a.area)}</a>
+                  <span>${statusBadge(a.status)} <span class="small muted">${timeAgo(a.created_at)}</span></span>
+                </div>`).join('') : '<p class="muted">No active outages reported. 🎉</p>'}
+            </div>
+          </div>`;
+      } catch (err) {
+        panel.innerHTML = `<div class="card empty">${esc(err.message)}</div>`;
+      }
+    }
+
+    // ---------- Reports moderation ----------
+    async function loadReports() {
+      reports = await api('/reports' + queryString({ area: $('mArea').value.trim(), status: $('mStatus').value }));
+      const v = $('mVerified').value;
+      const shown = reports.filter((r) => !v || (v === 'yes') === r.is_verified);
+      $('reportRows').innerHTML = shown.length ? shown.map((r) => `
+        <tr data-id="${r.id}">
+          <td><strong>${esc(r.area)}</strong></td>
+          <td>${statusBadge(r.status)}${r.is_verified ? '<br><span class="badge verified" style="margin-top:4px">✔ Verified</span>' : ''}</td>
+          <td>${esc(r.notes || '-')}${r.estimated_duration ? `<br><span class="small muted">Est. ${esc(r.estimated_duration)}</span>` : ''}</td>
+          <td>${esc(r.reporter_name)}</td>
+          <td title="${esc(formatDate(r.created_at))}">${timeAgo(r.created_at)}</td>
+          <td>${r.confirmations}</td>
+          <td style="white-space:nowrap">
+            ${r.is_verified
+              ? '<button class="btn btn-sm btn-ghost" data-act="unverify">Unverify</button>'
+              : '<button class="btn btn-sm btn-success" data-act="verify">✔ Verify</button>'}
+            <button class="btn btn-sm btn-ghost" data-act="edit">Edit</button>
+            <button class="btn btn-sm btn-danger" data-act="delete">Remove</button>
+          </td>
+        </tr>`).join('') : '<tr><td colspan="7" class="empty">No reports match.</td></tr>';
+    }
+    ['mArea', 'mStatus', 'mVerified'].forEach((id) => $(id).addEventListener(id === 'mArea' ? 'input' : 'change', () => loadReports().catch((e) => toast(e.message, 'error'))));
+
+    $('reportRows').onclick = async (e) => {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const id = Number(btn.closest('tr').dataset.id);
+      try {
+        if (btn.dataset.act === 'verify' || btn.dataset.act === 'unverify') {
+          await api(`/reports/${id}/verify`, { method: 'PATCH', body: { is_verified: btn.dataset.act === 'verify' } });
+          toast(btn.dataset.act === 'verify' ? 'Report verified.' : 'Verification removed.');
+        } else if (btn.dataset.act === 'delete') {
+          if (!confirm('Remove this report as false or spam?')) return;
+          await api(`/reports/${id}`, { method: 'DELETE' });
+          toast('Report removed.');
+        } else if (btn.dataset.act === 'edit') {
+          return openReportModal(reports.find((r) => r.id === id), loadReports);
+        }
+        loadReports();
+      } catch (err) { toast(err.message, 'error'); }
+    };
+
+    // ---------- Shared modal form ----------
+    function openForm(html, onSubmit) {
+      const modal = $('formModal');
+      const form = $('modalForm');
+      form.innerHTML = html + `
+        <p class="error-msg" id="formError"></p>
+        <div class="report-actions">
+          <button class="btn btn-primary" type="submit">Save</button>
+          <button class="btn btn-ghost" type="button" id="formCancel">Cancel</button>
+        </div>`;
+      modal.classList.add('show');
+      $('formCancel').onclick = () => modal.classList.remove('show');
+      form.onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          await onSubmit();
+          modal.classList.remove('show');
+        } catch (err) { $('formError').textContent = err.message; }
+      };
+    }
+
+    // ---------- Advisories ----------
+    async function loadAdvisories() {
+      advisories = await api('/advisories');
+      $('advisoryList').innerHTML = advisories.length ? advisories.map((a) => `
+        <div data-id="${a.id}">
+          ${advisoryCard(a)}
+          <div class="report-actions" style="margin:8px 0 18px">
+            <button class="btn btn-sm btn-ghost" data-act="edit">Edit</button>
+            <button class="btn btn-sm btn-danger" data-act="delete">Delete</button>
+          </div>
+        </div>`).join('') : '<div class="card empty">No advisories yet.</div>';
+    }
+
+    function advisoryForm(a) {
+      a = a || { title: '', message: '', area: '', severity: 'Info' };
+      openForm(`
+        <h2>${a.id ? 'Edit' : 'Publish'} advisory</h2>
+        <div class="field"><label for="aTitle">Title *</label><input id="aTitle" required maxlength="150" value="${esc(a.title)}"></div>
+        <div class="field"><label for="aMessage">Message *</label><textarea id="aMessage" required>${esc(a.message)}</textarea></div>
+        <div class="form-row">
+          <div class="field"><label for="aArea">Area <span class="small muted">(blank = all areas)</span></label><input id="aArea" maxlength="100" value="${esc(a.area || '')}"></div>
+          <div class="field"><label for="aSeverity">Severity</label>
+            <select id="aSeverity">${['Info', 'Warning', 'Urgent'].map((s) => `<option ${s === a.severity ? 'selected' : ''}>${s}</option>`).join('')}</select>
+          </div>
+        </div>`, async () => {
+        const body = { title: $('aTitle').value, message: $('aMessage').value, area: $('aArea').value, severity: $('aSeverity').value };
+        await api(a.id ? `/advisories/${a.id}` : '/advisories', { method: a.id ? 'PUT' : 'POST', body });
+        toast(a.id ? 'Advisory updated.' : 'Advisory published.');
+        loadAdvisories();
+      });
+    }
+    $('newAdvisory').onclick = () => advisoryForm();
+    $('advisoryList').onclick = async (e) => {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const id = Number(btn.closest('[data-id]').dataset.id);
+      if (btn.dataset.act === 'edit') return advisoryForm(advisories.find((a) => a.id === id));
+      if (!confirm('Delete this advisory?')) return;
+      try { await api(`/advisories/${id}`, { method: 'DELETE' }); toast('Advisory deleted.'); loadAdvisories(); }
+      catch (err) { toast(err.message, 'error'); }
+    };
+
+    // ---------- Tips ----------
+    let categories = [];
+    async function loadTips() {
+      if (!categories.length) categories = await api('/tips/categories');
+      tips = await api('/tips');
+      $('tipRows').innerHTML = tips.map((t) => `
+        <tr data-id="${t.id}">
+          <td><strong>${esc(t.title)}</strong><br><span class="small muted">${esc(t.content.slice(0, 90))}...</span></td>
+          <td>${esc(t.category)}</td>
+          <td>${t.bookmark_count}</td>
+          <td style="white-space:nowrap">
+            <button class="btn btn-sm btn-ghost" data-act="edit">Edit</button>
+            <button class="btn btn-sm btn-danger" data-act="delete">Delete</button>
+          </td>
+        </tr>`).join('') || '<tr><td colspan="4" class="empty">No guides yet.</td></tr>';
+    }
+
+    function tipForm(t) {
+      t = t || { title: '', category: categories[0], content: '' };
+      openForm(`
+        <h2>${t.id ? 'Edit' : 'Add'} safety guide</h2>
+        <div class="field"><label for="tTitle">Title *</label><input id="tTitle" required maxlength="150" value="${esc(t.title)}"></div>
+        <div class="field"><label for="tCategory">Category</label>
+          <select id="tCategory">${categories.map((c) => `<option ${c === t.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
+        </div>
+        <div class="field"><label for="tContent">Content *</label><textarea id="tContent" required style="min-height:140px">${esc(t.content)}</textarea></div>`,
+      async () => {
+        const body = { title: $('tTitle').value, category: $('tCategory').value, content: $('tContent').value };
+        await api(t.id ? `/tips/${t.id}` : '/tips', { method: t.id ? 'PUT' : 'POST', body });
+        toast(t.id ? 'Guide updated.' : 'Guide added.');
+        loadTips();
+      });
+    }
+    $('newTip').onclick = async () => { if (!categories.length) categories = await api('/tips/categories'); tipForm(); };
+    $('tipRows').onclick = async (e) => {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const id = Number(btn.closest('tr').dataset.id);
+      if (btn.dataset.act === 'edit') return tipForm(tips.find((t) => t.id === id));
+      if (!confirm('Delete this guide?')) return;
+      try { await api(`/tips/${id}`, { method: 'DELETE' }); toast('Guide deleted.'); loadTips(); }
+      catch (err) { toast(err.message, 'error'); }
+    };
+
+    // ---------- Users ----------
+    async function loadUsers() {
+      const users = await api('/admin/users');
+      $('userRows').innerHTML = users.map((u) => `
+        <tr data-id="${u.id}">
+          <td>${esc(u.name)}</td>
+          <td>${esc(u.email)}</td>
+          <td>${esc(u.area || '-')}</td>
+          <td>${esc(u.backup_setup)}</td>
+          <td>${u.report_count}</td>
+          <td>${u.id === Auth.user.id
+              ? `<span class="badge neutral">${u.role} (you)</span>`
+              : `<select data-role style="width:auto;padding:4px 8px">
+                   <option ${u.role === 'user' ? 'selected' : ''}>user</option>
+                   <option ${u.role === 'admin' ? 'selected' : ''}>admin</option>
+                 </select>`}</td>
+          <td>${new Date(u.created_at).toLocaleDateString('en-GB')}</td>
+        </tr>`).join('');
+    }
+    $('userRows').onchange = async (e) => {
+      if (!e.target.matches('[data-role]')) return;
+      const id = e.target.closest('tr').dataset.id;
+      try {
+        await api(`/admin/users/${id}/role`, { method: 'PATCH', body: { role: e.target.value } });
+        toast('Role updated.');
+      } catch (err) { toast(err.message, 'error'); loadUsers(); }
+    };
+
+    if (requireAdmin()) loadMetrics();
+  </script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Home | GridWatch GH</title>
+  <meta name="description" content="GridWatch GH - log power outages, share backup power tips and plan around dumsor.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main class="container">
+    <section class="hero">
+      <h1>Know when the lights go off <span class="bolt">⚡</span> before you plan your day.</h1>
+      <p>GridWatch GH is a community log of power outages, low voltage and restorations across Ghana.
+         Report what is happening in your area, confirm your neighbours' reports, and learn how to
+         protect your appliances and stretch your backup power.</p>
+      <div class="actions" id="heroActions"></div>
+    </section>
+
+    <section class="section grid grid-4" id="quickStats">
+      <div class="card stat"><div class="num" id="sReports">-</div><div class="label">Reports in last 24h</div></div>
+      <div class="card stat"><div class="num" id="sOutage" style="color:var(--out)">-</div><div class="label">Outage reports (24h)</div></div>
+      <div class="card stat"><div class="num" id="sLow" style="color:var(--low)">-</div><div class="label">Low voltage (24h)</div></div>
+      <div class="card stat"><div class="num" id="sAreas">-</div><div class="label">Areas reporting</div></div>
+    </section>
+
+    <section class="section grid grid-2">
+      <div>
+        <div class="section-head">
+          <h2>Latest reports</h2>
+          <a href="feed.html">See full feed →</a>
+        </div>
+        <div id="latest"><p class="loading">Loading reports...</p></div>
+      </div>
+      <div>
+        <div class="section-head">
+          <h2>Official advisories</h2>
+          <a href="tips.html">Safety tips →</a>
+        </div>
+        <div id="advisories"><p class="loading">Loading advisories...</p></div>
+      </div>
+    </section>
+  </main>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/layout.js"></script>
+  <script src="js/components.js"></script>
+  <script>
+    const actions = document.getElementById('heroActions');
+    actions.innerHTML = Auth.isLoggedIn()
+      ? `<button class="btn btn-primary" id="reportBtn">+ Report power status</button>
+         <a class="btn btn-ghost" href="area.html">View my area</a>`
+      : `<a class="btn btn-primary" href="register.html">Create free account</a>
+         <a class="btn btn-ghost" href="feed.html">Browse outage feed</a>`;
+    document.getElementById('reportBtn')?.addEventListener('click', () => openReportModal(null, loadHome));
+
+    async function loadHome() {
+      try {
+        const [recent, advisories] = await Promise.all([api('/reports?hours=24'), api('/advisories')]);
+        document.getElementById('sReports').textContent = recent.length;
+        document.getElementById('sOutage').textContent = recent.filter((r) => r.status === 'Outage').length;
+        document.getElementById('sLow').textContent = recent.filter((r) => r.status === 'Low Voltage').length;
+        document.getElementById('sAreas').textContent = new Set(recent.map((r) => r.area.toLowerCase())).size;
+
+        const all = recent.length ? recent : await api('/reports');
+        const shown = all.slice(0, 5);
+        const latest = document.getElementById('latest');
+        latest.innerHTML = shown.length ? shown.map(reportCard).join('') : '<div class="card empty">No reports yet.</div>';
+        wireReportActions(latest, shown, loadHome);
+
+        document.getElementById('advisories').innerHTML = advisories.length
+          ? advisories.slice(0, 4).map(advisoryCard).join('')
+          : '<div class="card empty">No advisories right now.</div>';
+      } catch (err) {
+        document.getElementById('latest').innerHTML = `<div class="card empty">${esc(err.message)}</div>`;
+      }
+    }
+    loadHome();
+  </script>
+</body>
+</html>

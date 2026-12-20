@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Area | GridWatch GH</title>
+  <meta name="description" content="GridWatch GH - log power outages, share backup power tips and plan around dumsor.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main class="container">
+    <div class="section-head">
+      <div>
+        <h1>Area summary</h1>
+        <p class="muted">The last 24 hours of reports for one area, so you can plan work, study and charging.</p>
+      </div>
+    </div>
+
+    <form class="card filters" id="areaForm">
+      <div style="grid-column: span 2">
+        <label for="areaInput">Choose an area</label>
+        <input id="areaInput" list="areaList" placeholder="e.g. East Legon" required>
+      </div>
+      <div><button class="btn btn-primary" style="width:100%" type="submit">Show summary</button></div>
+    </form>
+
+    <div id="summary" class="section"></div>
+  </main>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/layout.js"></script>
+  <script src="js/components.js"></script>
+  <script>
+    areaDatalist();
+    const $ = (id) => document.getElementById(id);
+    const box = $('summary');
+
+    // Also suggest areas that already have reports
+    api('/reports/areas').then((areas) => {
+      const dl = $('areaList');
+      areas.forEach(({ area }) => {
+        if (![...dl.options].some((o) => o.value.toLowerCase() === area.toLowerCase())) {
+          dl.insertAdjacentHTML('beforeend', `<option value="${esc(area)}">`);
+        }
+      });
+    }).catch(() => {});
+
+    const planningAdvice = {
+      Outage: 'Power is currently reported OFF. Save battery: run only lights, phone charging and Wi-Fi on backup, and unplug sensitive appliances so the surge does not hit them when power returns.',
+      'Low Voltage': 'Voltage is unstable. Switch off fridges, ACs and pumps or put them on a stabiliser. Avoid charging laptops directly until the supply settles.',
+      'Power On': 'Power is reported ON. Good time to fully charge power banks, laptops and inverter batteries before the next outage.',
+    };
+
+    async function showSummary(area) {
+      box.innerHTML = '<p class="loading">Loading summary...</p>';
+      try {
+        const s = await api('/reports/summary' + queryString({ area }));
+        const max = Math.max(1, s.last24h.Outage, s.last24h['Low Voltage'], s.last24h['Power On']);
+        const bar = (label, n, color) => `
+          <div class="bar-row"><span>${label}</span>
+            <div class="bar"><span style="width:${(n / max) * 100}%;background:${color}"></span></div>
+            <strong>${n}</strong></div>`;
+
+        box.innerHTML = `
+          <div class="grid grid-2">
+            <div class="card">
+              <h2>📍 ${esc(s.area)}</h2>
+              <p>Current status: ${s.recentReports.length ? statusBadge(s.currentStatus) : '<span class="badge neutral">No reports yet</span>'}</p>
+              <p class="muted small">${s.lastUpdated ? `Last update ${timeAgo(s.lastUpdated)} (${formatDate(s.lastUpdated)})` : 'Be the first to report for this area.'}</p>
+              <h3 style="margin-top:16px">Reports in the last 24 hours (${s.total24h})</h3>
+              ${bar('Outage', s.last24h.Outage, 'var(--out)')}
+              ${bar('Low Voltage', s.last24h['Low Voltage'], 'var(--low)')}
+              ${bar('Power On', s.last24h['Power On'], 'var(--on)')}
+              ${planningAdvice[s.currentStatus] ? `<div class="card" style="margin-top:14px;background:var(--bg)"><strong>Planning tip:</strong> ${planningAdvice[s.currentStatus]}</div>` : ''}
+              <div class="report-actions" style="margin-top:14px">
+                <a class="btn btn-ghost btn-sm" href="feed.html?area=${encodeURIComponent(s.area)}">All reports for this area</a>
+                ${Auth.isLoggedIn() ? '<button class="btn btn-primary btn-sm" id="reportHere">+ Report for this area</button>' : ''}
+              </div>
+            </div>
+            <div>
+              <h2>Advisories for this area</h2>
+              ${s.advisories.length ? s.advisories.map(advisoryCard).join('') : '<div class="card empty">No advisories.</div>'}
+            </div>
+          </div>
+          <div class="section">
+            <h2>Most recent reports</h2>
+            <div id="recent" class="grid">${s.recentReports.length ? s.recentReports.map(reportCard).join('') : '<div class="card empty">No reports for this area yet.</div>'}</div>
+          </div>`;
+
+        wireReportActions($('recent'), s.recentReports, () => showSummary(area));
+        $('reportHere')?.addEventListener('click', () => {
+          openReportModal(null, () => showSummary(area));
+          $('rArea').value = s.area;
+        });
+      } catch (err) {
+        box.innerHTML = `<div class="card empty">${esc(err.message)}</div>`;
+      }
+    }
+
+    $('areaForm').onsubmit = (e) => {
+      e.preventDefault();
+      showSummary($('areaInput').value.trim());
+    };
+
+    // Start with the user's own area (set on their profile)
+    const start = new URLSearchParams(location.search).get('area') || Auth.user?.area;
+    if (start) {
+      $('areaInput').value = start;
+      showSummary(start);
+    } else {
+      box.innerHTML = `<div class="card empty">Choose an area above${Auth.isLoggedIn() ? ', or <a href="profile.html">set your area on your profile</a> so it loads automatically.' : '.'}</div>`;
+    }
+  </script>
+</body>
+</html>

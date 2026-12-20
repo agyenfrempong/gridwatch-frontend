@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Profile | GridWatch GH</title>
+  <meta name="description" content="GridWatch GH - log power outages, share backup power tips and plan around dumsor.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main class="container">
+    <h1>My profile</h1>
+    <div class="grid grid-2">
+      <form class="card" id="profileForm">
+        <h2>Profile details</h2>
+        <div class="field">
+          <label for="pName">Full name</label>
+          <input id="pName" required maxlength="100">
+        </div>
+        <div class="field">
+          <label for="pEmail">Email</label>
+          <input id="pEmail" disabled>
+        </div>
+        <div class="field">
+          <label for="pArea">City / Suburb / Neighbourhood</label>
+          <input id="pArea" list="areaList" maxlength="100" placeholder="e.g. Madina">
+        </div>
+        <div class="field">
+          <label for="pBackup">Preferred backup setup</label>
+          <select id="pBackup">
+            <option>None</option><option>Inverter</option><option>Solar</option>
+            <option>Power Bank</option><option>Generator</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="pPassword">New password <span class="muted small">(leave blank to keep current)</span></label>
+          <input id="pPassword" type="password" minlength="6" autocomplete="new-password">
+        </div>
+        <p class="error-msg" id="pError"></p>
+        <button class="btn btn-primary" type="submit">Save changes</button>
+      </form>
+
+      <div>
+        <div class="card">
+          <h2>Account</h2>
+          <p>Role: <span class="badge neutral" id="pRole"></span></p>
+          <p class="muted small" id="pSince"></p>
+          <div class="report-actions">
+            <a class="btn btn-ghost btn-sm" href="area.html">My area summary</a>
+            <a class="btn btn-ghost btn-sm" href="tips.html">My bookmarked tips</a>
+          </div>
+        </div>
+        <div class="card">
+          <h2>My backup tips</h2>
+          <p id="backupAdvice" class="muted"></p>
+        </div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-head">
+        <h2>My reports</h2>
+        <button class="btn btn-primary btn-sm" id="newReport">+ New report</button>
+      </div>
+      <div id="myReports" class="grid"><p class="loading">Loading...</p></div>
+    </div>
+  </main>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/layout.js"></script>
+  <script src="js/components.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const backupAdvice = {
+      Inverter: 'Keep your total load under 80% of the inverter rating and avoid draining the battery below half. Check battery water monthly if it is a flooded type.',
+      Solar: 'Clean your panels every few weeks; dust can cut output a lot. Charge heavy devices around midday when the sun is strongest.',
+      'Power Bank': 'Recharge power banks to full whenever power is on, and keep a cable for every device in one place so you are ready.',
+      Generator: 'Always run the generator outside, far from doors and windows, and refuel only when it is off and cool.',
+      None: 'No backup yet? A power bank and a rechargeable lamp are a cheap start. Check the Safety Tips page for ideas.',
+    };
+
+    async function loadProfile() {
+      const u = await api('/auth/me');
+      $('pName').value = u.name;
+      $('pEmail').value = u.email;
+      $('pArea').value = u.area || '';
+      $('pBackup').value = u.backup_setup || 'None';
+      $('pRole').textContent = u.role;
+      $('pSince').textContent = `Member since ${new Date(u.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`;
+      $('backupAdvice').textContent = backupAdvice[u.backup_setup] || backupAdvice.None;
+    }
+
+    async function loadMyReports() {
+      const reports = await api('/reports?mine=true');
+      const box = $('myReports');
+      box.innerHTML = reports.length ? reports.map(reportCard).join('') : '<div class="card empty">You have not posted any reports yet.</div>';
+      wireReportActions(box, reports, loadMyReports);
+    }
+
+    $('profileForm').onsubmit = async (e) => {
+      e.preventDefault();
+      $('pError').textContent = '';
+      try {
+        const { user, token } = await api('/auth/me', {
+          method: 'PUT',
+          body: {
+            name: $('pName').value, area: $('pArea').value,
+            backup_setup: $('pBackup').value, new_password: $('pPassword').value || undefined,
+          },
+        });
+        Auth.save(token, user);
+        $('pPassword').value = '';
+        $('backupAdvice').textContent = backupAdvice[user.backup_setup];
+        toast('Profile updated.');
+      } catch (err) {
+        $('pError').textContent = err.message;
+      }
+    };
+
+    if (requireLogin()) {
+      areaDatalist();
+      $('newReport').onclick = () => openReportModal(null, loadMyReports);
+      loadProfile().catch((err) => toast(err.message, 'error'));
+      loadMyReports().catch((err) => toast(err.message, 'error'));
+    }
+  </script>
+</body>
+</html>

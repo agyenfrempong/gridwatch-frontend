@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Log in | GridWatch GH</title>
+  <meta name="description" content="GridWatch GH - log power outages, share backup power tips and plan around dumsor.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main class="container">
+    <form class="card auth-box" id="loginForm">
+      <h1>Welcome back</h1>
+      <p class="muted">Log in to report outages, confirm reports and bookmark tips.</p>
+      <div class="field">
+        <label for="email">Email</label>
+        <input id="email" type="email" required autocomplete="email">
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <input id="password" type="password" required autocomplete="current-password">
+      </div>
+      <p class="error-msg" id="error"></p>
+      <button class="btn btn-primary" style="width:100%" type="submit" id="submitBtn">Log in</button>
+      <p class="small muted" style="margin-top:14px">No account yet? <a href="register.html">Sign up</a></p>
+      <p class="small muted">Demo user: testuser@example.com / password123</p>
+    </form>
+  </main>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/layout.js"></script>
+  <script src="js/components.js"></script>
+  <script>
+    if (Auth.isLoggedIn()) location.href = 'index.html';
+
+    document.getElementById('loginForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = true;
+      btn.textContent = 'Logging in...';
+      try {
+        const { token, user } = await api('/auth/login', {
+          method: 'POST',
+          body: { email: document.getElementById('email').value, password: document.getElementById('password').value },
+        });
+        Auth.save(token, user);
+        const next = new URLSearchParams(location.search).get('next');
+        // only allow redirecting to our own pages
+        location.href = next && /^[a-z]+\.html$/.test(next) ? next : (user.role === 'admin' ? 'admin.html' : 'index.html');
+      } catch (err) {
+        document.getElementById('error').textContent = err.message;
+        btn.disabled = false;
+        btn.textContent = 'Log in';
+      }
+    };
+  </script>
+</body>
+</html>

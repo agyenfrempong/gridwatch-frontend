@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign up | GridWatch GH</title>
+  <meta name="description" content="GridWatch GH - log power outages, share backup power tips and plan around dumsor.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main class="container">
+    <form class="card auth-box" id="registerForm">
+      <h1>Create your account</h1>
+      <p class="muted">Tell us where you are and what backup you use, so we can show what matters to you.</p>
+      <div class="field">
+        <label for="name">Full name *</label>
+        <input id="name" required maxlength="100" autocomplete="name">
+      </div>
+      <div class="field">
+        <label for="email">Email *</label>
+        <input id="email" type="email" required autocomplete="email">
+      </div>
+      <div class="field">
+        <label for="password">Password * <span class="muted small">(at least 6 characters)</span></label>
+        <input id="password" type="password" required minlength="6" autocomplete="new-password">
+      </div>
+      <div class="field">
+        <label for="area">City / Suburb / Neighbourhood</label>
+        <input id="area" list="areaList" maxlength="100" placeholder="e.g. East Legon, Madina, Kumasi">
+      </div>
+      <div class="field">
+        <label for="backup">Preferred backup setup</label>
+        <select id="backup">
+          <option>None</option><option>Inverter</option><option>Solar</option>
+          <option>Power Bank</option><option>Generator</option>
+        </select>
+      </div>
+      <p class="error-msg" id="error"></p>
+      <button class="btn btn-primary" style="width:100%" type="submit" id="submitBtn">Create account</button>
+      <p class="small muted" style="margin-top:14px">Already have an account? <a href="login.html">Log in</a></p>
+    </form>
+  </main>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/layout.js"></script>
+  <script src="js/components.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    if (Auth.isLoggedIn()) location.href = 'index.html';
+    areaDatalist();
+
+    document.getElementById('registerForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('submitBtn');
+      btn.disabled = true;
+      try {
+        const { token, user } = await api('/auth/register', {
+          method: 'POST',
+          body: {
+            name: $('name').value, email: $('email').value, password: $('password').value,
+            area: $('area').value, backup_setup: $('backup').value,
+          },
+        });
+        Auth.save(token, user);
+        location.href = 'area.html';
+      } catch (err) {
+        document.getElementById('error').textContent = err.message;
+        btn.disabled = false;
+      }
+    };
+  </script>
+</body>
+</html>

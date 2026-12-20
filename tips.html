@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Safety Tips | GridWatch GH</title>
+  <meta name="description" content="GridWatch GH - log power outages, share backup power tips and plan around dumsor.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>⚡</text></svg>">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main class="container">
+    <h1>Safety &amp; energy-saving tips</h1>
+    <p class="muted">Practical guides for surviving dumsor safely. Bookmark the ones you want to keep handy.</p>
+
+    <div class="card">
+      <div class="filters" style="margin-bottom:12px">
+        <div style="grid-column: span 2">
+          <label for="search">Search tips</label>
+          <input id="search" placeholder="e.g. battery, surge, generator">
+        </div>
+      </div>
+      <div class="chips" id="chips"></div>
+    </div>
+
+    <div class="section grid grid-3" id="tips"><p class="loading">Loading tips...</p></div>
+  </main>
+  <script src="js/config.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/layout.js"></script>
+  <script src="js/components.js"></script>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let category = '';
+    let onlySaved = false;
+
+    async function renderChips() {
+      const categories = await api('/tips/categories');
+      const chip = (value, label) =>
+        `<button class="btn btn-sm ${category === value && !onlySaved ? 'active' : 'btn-ghost'}" data-cat="${esc(value)}">${label}</button>`;
+      $('chips').innerHTML =
+        chip('', 'All') + categories.map((c) => chip(c, esc(c))).join('') +
+        (Auth.isLoggedIn()
+          ? `<button class="btn btn-sm ${onlySaved ? 'active' : 'btn-ghost'}" data-saved="1">🔖 My bookmarks</button>`
+          : '');
+    }
+
+    $('chips').onclick = (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.saved) { onlySaved = !onlySaved; category = ''; }
+      else { category = btn.dataset.cat; onlySaved = false; }
+      renderChips();
+      load();
+    };
+
+    async function load() {
+      try {
+        const tips = await api('/tips' + queryString({
+          category, q: $('search').value.trim(), bookmarked: onlySaved ? 'true' : '',
+        }));
+        $('tips').innerHTML = tips.length ? tips.map((t) => `
+          <article class="card tip" data-id="${t.id}">
+            <span class="badge neutral" style="align-self:flex-start">${esc(t.category)}</span>
+            <h3>${esc(t.title)}</h3>
+            <p>${esc(t.content)}</p>
+            <div class="tip-foot">
+              <span class="small muted">🔖 ${t.bookmark_count} saved</span>
+              ${Auth.isLoggedIn()
+                ? `<button class="bookmark-btn ${t.bookmarked ? 'on' : ''}">${t.bookmarked ? '🔖 Bookmarked' : '☆ Bookmark'}</button>`
+                : '<a class="small" href="login.html?next=tips.html">Log in to bookmark</a>'}
+            </div>
+          </article>`).join('')
+          : `<div class="card empty" style="grid-column:1/-1">${onlySaved ? 'You have not bookmarked any tips yet.' : 'No tips match your search.'}</div>`;
+      } catch (err) {
+        $('tips').innerHTML = `<div class="card empty">${esc(err.message)}</div>`;
+      }
+    }
+
+    $('tips').onclick = async (e) => {
+      const btn = e.target.closest('.bookmark-btn');
+      if (!btn) return;
+      const id = btn.closest('[data-id]').dataset.id;
+      try {
+        const res = await api(`/tips/${id}/bookmark`, { method: 'POST' });
+        toast(res.bookmarked ? 'Saved to your bookmarks.' : 'Removed from bookmarks.');
+        load();
+      } catch (err) { toast(err.message, 'error'); }
+    };
+
+    let timer;
+    $('search').oninput = () => { clearTimeout(timer); timer = setTimeout(load, 300); };
+
+    renderChips().catch(() => {});
+    load();
+  </script>
+</body>
+</html>
