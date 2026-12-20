@@ -99,9 +99,7 @@ js/components.js    report cards, report form, advisory cards
 | Partial code generation for the backend (Express routes, JWT authentication, role-based access, PostgreSQL schema) | Tested every feature on the live site: registering, logging in, editing my profile, posting/editing/deleting reports, confirmations, bookmarks and the area summary |
 | Seed data (admin account, test user, safety tips, sample reports) | Checked that normal users are blocked from the admin page, then tested every admin action: verifying and removing reports, publishing and editing advisories, adding tips, viewing users and metrics |
 
-| | Set up the Render web service: build/start commands, Node runtime and environment variables (database URL, my own JWT secret, CORS) |
-| | Updated `js/config.js` so the frontend points to my actual Render backend URL |
-| | Turned on GitHub Pages to publish the frontend |
+
 
 
 **Personal reflection:**
