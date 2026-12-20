@@ -1,4 +1,4 @@
-# GridWatch GH – Frontend ⚡
+# GridWatch GH – Frontend
 
 **Community Power Outage Log & Backup Planner** — CS3139 Web Technologies, End of Semester Project (Question 1)
 
@@ -26,12 +26,11 @@ This repository is the **frontend**, built with plain **HTML, CSS and JavaScript
 
 | Part | Link |
 |------|------|
-| Frontend (GitHub Pages) | https://YOUR-GITHUB-USERNAME.github.io/gridwatch-frontend/ |
-| Backend API (Render) | https://gridwatch-backend.onrender.com |
-| Frontend repository | https://github.com/YOUR-GITHUB-USERNAME/gridwatch-frontend |
-| Backend repository | https://github.com/YOUR-GITHUB-USERNAME/gridwatch-backend |
+| Frontend (GitHub Pages) | https://agyenfrempong.github.io/gridwatch-frontend/ |
+| Backend API (Render) | https://gridwatch-backend-jwfq.onrender.com |
+| Frontend repository | https://github.com/agyenfrempong/gridwatch-frontend |
+| Backend repository | https://github.com/agyenfrempong/gridwatch-backend |
 
-> The backend runs on Render's free plan, which sleeps when idle. The first action can take up to a minute while it wakes up; the site shows a "waking up the server" message when this happens.
 
 ## Login Details
 
@@ -73,7 +72,7 @@ This repository is the **frontend**, built with plain **HTML, CSS and JavaScript
 2. Clone and serve this repository:
 
 ```bash
-git clone https://github.com/YOUR-GITHUB-USERNAME/gridwatch-frontend.git
+git clone https://github.com/agyenfrempong/gridwatch-frontend.git
 cd gridwatch-frontend
 python3 -m http.server 8080      # or: npx serve .  /  VS Code "Live Server"
 ```
@@ -93,11 +92,17 @@ js/components.js    report cards, report form, advisory cards
 
 ## AI Accountability & Attribution Log
 
-| AI tool | What it was used for | What I modified / verified myself |
-|---------|----------------------|-----------------------------------|
-| Claude (Anthropic) | Scaffolding the page layouts, CSS styling and the shared JavaScript helpers | Tested every page in the browser and on my phone: registering, posting, filtering, confirming, bookmarking and the admin dashboard |
-| Claude (Anthropic) | Debugging the fetch calls and login token handling | Checked that a normal user cannot open the admin dashboard |
-| Claude (Anthropic) | Steps for publishing on GitHub Pages | Set up GitHub Pages and connected the frontend to my Render API myself |
+**AI tool used:** Claude 
+
+| What AI was used for | What I modified / verified myself |
+|---|---|
+| Partial code generation for the backend (Express routes, JWT authentication, role-based access, PostgreSQL schema) | Tested every feature on the live site: registering, logging in, editing my profile, posting/editing/deleting reports, confirmations, bookmarks and the area summary |
+| Seed data (admin account, test user, safety tips, sample reports) | Checked that normal users are blocked from the admin page, then tested every admin action: verifying and removing reports, publishing and editing advisories, adding tips, viewing users and metrics |
+
+| | Set up the Render web service: build/start commands, Node runtime and environment variables (database URL, my own JWT secret, CORS) |
+| | Updated `js/config.js` so the frontend points to my actual Render backend URL |
+| | Turned on GitHub Pages to publish the frontend |
+
 
 **Personal reflection:**
-_WRITE 2–3 SENTENCES IN YOUR OWN WORDS about a bug or design choice you worked through yourself._
+When I deployed the backend, Render gave it the address gridwatch-backend-jwfq.onrender.com instead of the gridwatch-backend.onrender.com I expected, so the frontend on GitHub Pages was still calling the old address and the site could not load any data. I fixed it by updating the LIVE_API link in js/config.js to the new Render URL, and after that the reports, tips and advisories loaded straight away. This showed me that the frontend and backend are separate apps that only connect through the API URL, so that link has to be exactly right after every deployment.
